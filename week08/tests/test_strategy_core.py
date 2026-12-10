@@ -59,12 +59,12 @@ def test_opposite():
 
 def test_config_from_file_has_no_missing_keys():
     cfg = sc.StrategyConfig.from_dict(json.loads(STRATEGY.read_text(encoding="utf-8")))
-    assert cfg.sym == "A066C000" and cfg.qty == 1
+    assert cfg.sym == "A066C000" and cfg.qty == 20   # 2026-12-09 사용자 20계약
     assert cfg.threshold_pct == D("3.0") and cfg.stop_pt == D("10.0")
     assert cfg.decision_time == time(15, 18, 55) and cfg.entry_time == time(15, 19)   # 2026-11-11 사용자 승인 (그 전 15:19:50·15:20)
     # 시각 순서가 맞아야 한다
     assert cfg.decision_time < cfg.entry_time < cfg.stop_until < cfg.exit_submit_auction < cfg.exit_retry_time < cfg.auction_fill_time < cfg.end_time
-    assert cfg.one_stop_loss_won == D("100000")
+    assert cfg.one_stop_loss_won == D("2000000")   # 10pt × 1만 × 20계약
 
 
 def test_config_rejects_bad_values():

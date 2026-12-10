@@ -39,6 +39,9 @@ OVERSEAS_ORDER_TEXT = "err_msg"
 DEFAULT_TIMEOUT = 10.0
 #: 조회 재시도 간격(초). 호출 제한(EGW020/036)·일시 오류에서만 씁니다.
 QUERY_BACKOFF = (0.5, 1.0, 2.0)
+#: 빨리 포기할 조회(현재가·데우기)의 시간 한도(초). 2026-12-08: NH 가 가끔 응답을 안 줘 조회 한 번이 10초를 붙잡았다
+#: (11/24 C 손절 감시 10초 멈춤). 정상 응답은 0.02~0.1초. 주문에는 쓰지 않는다.
+FAST_TIMEOUT = 0.5
 
 
 @dataclass(frozen=True)
@@ -111,8 +114,9 @@ class Client:
 
     # ------------------------------------------------------------------ 호출
 
-    def call(self, api_id: str, payload: Mapping[str, Any] | None = None) -> ApiResult:
-        """API 를 한 번 부릅니다(토큰 재발급이 필요하면 한 번 더).
+    def call(self, api_id: str, payload: Mapping[str, Any] | None = None, *, timeout: float | None = None) -> ApiResult:
+        """API 를 한 번 부릅니다(토큰 재발급이 필요하면 한 번 더). timeout 을 주면 이 요청만 그 초에서 끊습니다
+        (주문 API 는 받지 않음 — 결과 모름이 늘면 안 됨).
 
         Raises:
             TransportError / HttpError / GatewayError / BusinessError
@@ -121,10 +125,12 @@ class Client:
         if spec.market == COMMON:
             raise ValueError(f"{api_id} 는 인증 API 입니다. TokenManager 를 쓰세요.")
         self.config.market(spec.market, PAPER)  # 키가 비었으면 여기서 걸립니다.
+        if timeout is not None and spec.is_order:
+            raise ValueError(f"{api_id} 는 주문 API 입니다. 짧은 시간 한도를 주지 않습니다.")
 
         body_to_send = dict(payload or {})
         attempts = 1
-        response, body, latency = self._send(spec, body_to_send, attempts)
+        response, body, latency = self._send(spec, body_to_send, attempts, timeout)
         self._record(spec, response.status_code, body, latency, attempts)
         trouble = codes.failure_of(body)
 
@@ -132,7 +138,7 @@ class Client:
             # 서버가 요청을 처리하기 전에 거절한 경우라 중복 주문이 되지 않습니다. 한 번만 다시 보냅니다.
             self.tokens.forget(spec.market)
             attempts = 2
-            response, body, latency = self._send(spec, body_to_send, attempts)
+            response, body, latency = self._send(spec, body_to_send, attempts, timeout)
             self._record(spec, response.status_code, body, latency, attempts)
             trouble = codes.failure_of(body)
 
@@ -156,15 +162,17 @@ class Client:
         *,
         retries: int = len(QUERY_BACKOFF),
         backoff: tuple[float, ...] = QUERY_BACKOFF,
+        timeout: float | None = None,
     ) -> ApiResult:
-        """조회 API 를 부르고, 일시 오류면 간격을 두고 다시 보냅니다. 주문 API 는 쓸 수 없습니다."""
+        """조회 API 를 부르고, 일시 오류면 간격을 두고 다시 보냅니다. 주문 API 는 쓸 수 없습니다.
+        timeout 은 한 번 보낼 때마다의 한도(재시도 포함 전체 시간은 retries 로 정함)."""
         spec = http_spec(api_id)
         if spec.is_order:
             raise ValueError(f"{api_id} 는 주문 API 입니다. 자동 재시도하지 않으므로 call() 을 쓰세요.")
         last: NHApiError | None = None
         for attempt in range(retries + 1):
             try:
-                return self.call(api_id, payload)
+                return self.call(api_id, payload, timeout=timeout)
             except (GatewayError, BusinessError) as exc:
                 if exc.kind != codes.RETRY:
                     raise
@@ -188,6 +196,8 @@ class Client:
         key_field: str = "nxt_key",
         rows_field: str = "Occurs1",
         max_pages: int = 50,
+        timeout: float | None = None,
+        retries: int | None = None,
     ) -> Iterator[Any]:
         """연속조회. 직전 응답의 `nxt_key` 를 다음 요청에 넣어 이어 받고, 본문을 한 쪽씩 냅니다.
 
@@ -195,7 +205,8 @@ class Client:
         """
         current = dict(payload)
         for _ in range(max_pages):
-            result = self.query(api_id, current)
+            result = self.query(api_id, current, timeout=timeout,
+                                **({} if retries is None else {"retries": retries}))
             yield result.body
             body = result.body if isinstance(result.body, dict) else {}
             next_key = str(body.get(key_field) or "").strip()
@@ -206,7 +217,8 @@ class Client:
 
     # ------------------------------------------------------------------ 내부
 
-    def _send(self, spec: ApiSpec, payload: dict[str, Any], attempt: int) -> tuple[httpx.Response, Any, float]:
+    def _send(self, spec: ApiSpec, payload: dict[str, Any], attempt: int,
+              timeout: float | None = None) -> tuple[httpx.Response, Any, float]:
         self._limiter.wait(PAPER, spec.market, spec.limit)
         try:
             headers = self.tokens.headers(spec.market)
@@ -215,10 +227,11 @@ class Client:
         url = f"{self.config.base_url}{spec.path}"
         started = self._clock()
         try:
+            extra: dict[str, Any] = {} if timeout is None else {"timeout": timeout}
             if spec.method == "GET":
-                response = self._http.get(url, headers=headers)
+                response = self._http.get(url, headers=headers, **extra)
             else:
-                response = self._http.request(spec.method, url, headers=headers, json=payload)
+                response = self._http.request(spec.method, url, headers=headers, json=payload, **extra)
         except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
             self._record_failure(spec, "connect_error", started, attempt)
             raise TransportError(spec.api_id, f"{spec.name} 연결에 실패했습니다. 요청은 나가지 않았습니다.", sent=False) from exc

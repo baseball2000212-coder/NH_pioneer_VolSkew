@@ -69,7 +69,7 @@ def run(filter_text=''):
                     passed += 1
                 except Exception:
                     failed.append((label, traceback.format_exc(limit=3)))
-        # unittest 형식(아침 되돌림·14:30 전략 시험)도 같이 돌린다
+        # unittest 형식(14:30 전략 시험)도 같이 돌린다
         suite = unittest.defaultTestLoader.loadTestsFromModule(mod)
         res = unittest.TestResult()
         suite.run(res)

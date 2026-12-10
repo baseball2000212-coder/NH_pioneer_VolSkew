@@ -58,16 +58,13 @@ class Gw:
     def history(self):
         return list(self.recs)
 
-    def positions(self):
+    def positions(self, **kw):
         if self.pos == 0:
             return []
         return [types.SimpleNamespace(sym="KQ", side="buy" if self.pos > 0 else "sell", qty=D(abs(self.pos)))]
 
-    def open_orders(self):
+    def open_orders(self, **kw):
         return []
-
-    def history(self):
-        return []          # 오늘 체결 없음 → 실현손익 0
 
     def cancel(self, *a):
         return types.SimpleNamespace(status="ok", code="0")
@@ -81,7 +78,7 @@ class J:
         pass
 
 
-def run_day(path, off=False):
+def run_day(path, off=False, ws=False):
     """전일 1000.0, 14:29 1040.0(+4% → 매수). path = 14:30 부터 분마다 가격 목록(30개, 그 분 내내 그 값)."""
     day = datetime(2026, 11, 24, tzinfo=KST)
     clock = Clock(day.replace(hour=14, minute=20, second=1))
@@ -106,13 +103,15 @@ def run_day(path, off=False):
     p.row = {"day": "20261124", "started_local": op.iso(clock.now())}
     p.sym, p.j = "KQ", J()
     p.gw = Gw(clock, price)
-    p.cfg = types.SimpleNamespace(multiplier=D("10000"), risk={"max_position": 1, "daily_loss_limit": "300000", "session_end_flat_minutes": 10})
     p.feed = types.SimpleNamespace(prev_close=lambda: D("1000.0"),
                                    _minute_bars=lambda a, b: [x for x in bars if x.ts <= clock.now() - timedelta(minutes=1)])
 
     def quote():
         px = price(clock.now())
-        return {"local": op.iso(clock.now()), "bid": str(px - D("0.1")), "ask": str(px + D("0.1")), "last": str(px)}
+        q = {"local": op.iso(clock.now()), "bid": str(px - D("0.1")), "ask": str(px + D("0.1")), "last": str(px)}
+        if ws:
+            q["src"] = "ws"
+        return q
     p.quote = quote
     p.alarm = lambda text: p.row.setdefault("alarms", []).append(text)
     orig = m.STOP_OFF
@@ -160,6 +159,14 @@ class TestStop(unittest.TestCase):
         self.assertFalse(r["stop_bt_hit"])
         self.assertEqual(r["final_position"], 0)
         self.assertEqual(r["stop_worst_pt"], D("5.0"))
+
+    def test_stop_day_ws_reacts_fast(self):
+        """2026-12-08: 웹소켓 가격이면 0.05초마다 보므로 14:33:00 에 닿은 손절을 0.1초 안에 낸다(조회 방식은 최대 1초)."""
+        path = [1040, 1036, 1032, 1029] + [1025] * 26
+        rc, r, orders = run_day(path, ws=True)
+        self.assertEqual(r["stop_status"], "stopped")
+        self.assertEqual(orders[1][0], "14:33:00")
+        self.assertLess(float(r["stop_hit_local"][17:23]), 0.1)        # 14:33:00.0xx
 
     def test_off_switch(self):
         path = [1040, 1029] + [1025] * 28

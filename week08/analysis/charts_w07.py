@@ -28,7 +28,8 @@ def cum_pnl():
     fig.text(0.01, -0.02, "[백테스트] 코스닥150 선물 1분봉 2022-01 ~ 2026-12-04. 수수료 편도 0.0098% + 슬리피지 1틱(0.1pt). 근거: results/backtest_trades.csv.\n"
                           "화면 캡처가 아니라 results/ 의 기록으로 그린 그래프입니다.", fontsize=9.5, color=INK, va="top")
     fig.tight_layout()
-    fig.savefig(SHOT / "01-backtest_cum_pnl.png", dpi=150, bbox_inches="tight")
+    (SHOT / "extra").mkdir(exist_ok=True)  # 보고서 그림 06 은 발표자료 기준(2026-11-06 까지) 그림이고, 이것은 12-04 까지 참고판
+    fig.savefig(SHOT / "extra" / "backtest_cum_pnl_1204.png", dpi=150, bbox_inches="tight")
 
 
 def hm(s):

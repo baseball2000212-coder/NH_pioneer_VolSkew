@@ -48,16 +48,12 @@ def run_backtest(args: argparse.Namespace) -> int:
     ])
 
 
-from decimal import Decimal  # noqa: E402
-
-
 def run_live(args: argparse.Namespace) -> int:
     from nhapi import Client, Journal, KillSwitch, RiskLimits, RiskManager, load_config
     from nhapi.orders import OrderGateway
     from nhapi.parsers import parse_deposit
     from nhapi.timeutil import yyyymmdd
 
-    from daily_pnl import make_realized_fn
     from live import LiveFeed, NhOrderBroker
     from paper_fill import PaperSimBroker
     from runner import Trader
@@ -98,10 +94,8 @@ def run_live(args: argparse.Namespace) -> int:
             report = gateway.startup_reconcile()
             print(f"시작 대사: 보유 {len(report.positions)}종목, 미체결 {len(report.open_orders)}건")
             _deposit(client, journal, "start", parse_deposit, yyyymmdd)
-        # 일일 손실 한도: 모의계좌 주문 모드는 오늘 NH 체결내역으로 실현손익을 판단 직전에 읽는다. 종이 체결 모드는 실제 체결이 없어 0.
-        realized = (make_realized_fn(gateway, cfg.sym, cfg.multiplier, today=lambda: yyyymmdd(now_kst()))
-                    if gateway is not None else Decimal(0))
-        trader = Trader(cfg, feed, broker, journal, risk, alert=make_alert(logs), realized_pnl=realized)
+        from day_pnl import realized_today_fn   # 2026-12-10: 하루 손실 한도에 같은 계좌 C(14:30) 손익을 넣는다
+        trader = Trader(cfg, feed, broker, journal, risk, alert=make_alert(logs), realized_fn=realized_today_fn(yyyymmdd(now_kst())))
         result = trader.run()
         shadow = auction_shadow(trader, feed, journal, cfg) if args.mode == "paper-order" else None
         if shadow is None:

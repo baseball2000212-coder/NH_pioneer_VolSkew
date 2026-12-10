@@ -150,7 +150,7 @@ def test_enter_buy_hold_and_exit_in_auction(tmp_path):
     trader, broker, *_ = make(tmp_path, price)
     result = trader.run()
     assert result["outcome"] == "traded" and result["exit_reason"] == "scheduled"
-    assert [o[:3] for o in broker.orders if o[0] != "cancel_open"] == [("buy", 1, "entry"), ("sell", 1, "exit")]
+    assert [o[:3] for o in broker.orders if o[0] != "cancel_open"] == [("buy", 20, "entry"), ("sell", 20, "exit")]   # strategy.json 20계약
     entry_time = purposes(broker, "entry")[0][3]
     exit_time = purposes(broker, "exit")[0][3]
     assert entry_time >= entry_at.strftime("%H:%M:%S") and exit_time >= "15:35:30"

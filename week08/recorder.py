@@ -267,7 +267,13 @@ def main(argv: list[str] | None = None) -> int:
     index = store.load()
     today = now_kst().date()
     plan = plan_day(index, today, product_key=KOSDAQ150)
-    syms = list(plan.record[:1])   # 근월물만 (2026-11-08 사용자: 다음 월물은 받지 않는다)
+    # 2026-12-09 사용자 "지금부터 3월물도 받아": 근월물 + 다음 월물 + 둘 사이 캘린더 스프레드 종목(롤 매매 연구).
+    # (2026-11-08 '다음 월물은 받지 않는다'를 대체.) 스프레드 종목 구독이 거절되면 ws 가 기록만 남기고 건너뛴다.
+    syms = list(plan.record[:2])
+    if len(syms) == 2:
+        sp = f"D06{syms[0][3:5]}{syms[1][3:5]}S"
+        if index.by_code(sp) is not None:
+            syms.append(sp)
     if a.kospi200:
         k2 = [i for i in futures_by_expiry(index, KOSPI200) if i.exp_ym[:8] >= today.strftime("%Y%m%d")]
         syms += [k2[0].code] if k2 else []

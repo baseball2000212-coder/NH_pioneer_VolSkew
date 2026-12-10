@@ -35,7 +35,7 @@
   },
   "risk": {
     "max_position": 20,
-    "daily_loss_limit": "3200000",
+    "daily_loss_limit": "6000000",
     "session_end_flat_minutes": 10
   },
   "backtest": {

@@ -85,7 +85,6 @@ def main(argv: list[str] | None = None) -> int:
     from nhapi.timeutil import yyyymmdd
 
     from contract import plan_day
-    from daily_pnl import make_realized_fn
     from live import NhOrderBroker
     from live_w06 import LiveFeedW06
     from paper_fill import PaperSimBroker
@@ -157,10 +156,7 @@ def main(argv: list[str] | None = None) -> int:
             _deposit(client, journal, "start", parse_deposit, yyyymmdd)
             prep["orderable"] = orderable_qty(client, cfg.sym)
             journal.event("orderable", "주문가능수량", qty=prep["orderable"])
-        realized = (make_realized_fn(gateway, cfg.sym, cfg.multiplier, today=lambda: yyyymmdd(now_kst()))
-                    if gateway is not None else Decimal(0))
-        trader = SplitTrader(cfg, feed, broker, journal, risk, alert=make_alert(logs), planner=planner, guard=guard, book=feed.book,
-                             realized_pnl=realized)
+        trader = SplitTrader(cfg, feed, broker, journal, risk, alert=make_alert(logs), planner=planner, guard=guard, book=feed.book)
         result = trader.run()
         close = ppc = None
         if drill is None and result.get("outcome") == "traded":

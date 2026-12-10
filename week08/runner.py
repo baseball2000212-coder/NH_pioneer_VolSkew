@@ -92,15 +92,15 @@ class Trader:
         *,
         clock: Callable[[], datetime] = now_kst,
         sleep: Callable[[float], None] = _time.sleep,
-        realized_pnl: Decimal | Callable[[], Decimal] = Decimal(0),
+        realized_pnl: Decimal = Decimal(0),
+        realized_fn: Callable[[], tuple[Decimal, str]] | None = None,
         alert: Callable[[str], None] | None = None,
     ) -> None:
         self.cfg, self.feed, self.broker, self.j, self.risk = cfg, feed, broker, journal, risk
         self.clock, self.sleep = clock, sleep
-        # 오늘 실현손익(원). 값이면 그대로, 함수면 진입 판단 직전에 부른다 — 이 프로세스는 14:55 에 시작하는데
-        # 같은 날 14:30 전략이 15:00 에 청산하므로 시작 때 읽은 값은 판단 시각(15:18:55)에 낡아 있다.
-        self._realized_src = realized_pnl
-        self.realized_pnl: Decimal = Decimal(0) if callable(realized_pnl) else Decimal(realized_pnl)
+        self.realized_pnl = realized_pnl
+        # 2026-12-10: 판단 직전에 '오늘 이미 실현된 손익'(같은 계좌 C 14:30 매매)을 읽는 함수(day_pnl.realized_today_fn). 없으면 realized_pnl 고정값
+        self.realized_fn = realized_fn
         self.alert = alert or (lambda text: None)   # 텔레그램 등. 실패해도 매매를 멈추지 않게 부르는 쪽이 감싼다
         self.side: str | None = None
         self.qty_held = 0
@@ -262,14 +262,13 @@ class Trader:
             self.j.signal("none", "leftover_position", position=position, **values)
             self.j.error("position", msg=f"시작 시 보유 {position} 이(가) 있어 진입하지 않습니다. 잔고를 확인하세요.", action="skip")
             return self._done("skip", "leftover_position")
-        realized = self._realized_today()
-        if realized is None:
-            # 오늘 얼마나 잃었는지 모르면 한도를 지킬 수 없다 → 들어가지 않는다(확인 불가는 거부 쪽)
-            self.j.signal("none", "realized_pnl_unknown", **values)
-            self._alarm("realized_pnl", "오늘 실현손익을 조회하지 못해 일일 손실 한도를 확인할 수 없어 진입하지 않습니다.", "skip")
-            return self._done("skip", "realized_pnl_unknown")
-        values["realized_pnl_won"] = realized
-        verdict = self.risk.can_enter(side, c.qty, position=position, realized_pnl=realized, one_stop_loss=c.one_stop_loss_won)
+        if self.realized_fn is not None:
+            try:
+                self.realized_pnl, why = self.realized_fn()
+            except Exception as exc:  # noqa: BLE001 — 읽기 함수가 실패하면 그 전 값 그대로(day_pnl 은 스스로 예외를 삼킨다)
+                why = f"오늘 손익 읽기 실패: {type(exc).__name__}"
+            self.j.event("realized_today", "오늘 실현 손익(C) — 하루 손실 한도 검사용", realized_pnl=self.realized_pnl, detail=why)
+        verdict = self.risk.can_enter(side, c.qty, position=position, realized_pnl=self.realized_pnl, one_stop_loss=c.one_stop_loss_won)
         if not verdict.allowed:
             self.j.signal("none", "risk_blocked", detail=verdict.reason, **values)
             return self._done("skip", "risk_blocked", detail=verdict.reason)
@@ -278,18 +277,6 @@ class Trader:
         if not self._wait_until(c.entry_time, warm=True):
             return self._done("aborted", "kill")
         return self._trade(side, values)
-
-    def _realized_today(self) -> Decimal | None:
-        """일일 손실 한도에 쓸 오늘 실현손익(원). 함수가 실패하면 None."""
-        src = self._realized_src
-        if not callable(src):
-            return self.realized_pnl
-        try:
-            self.realized_pnl = Decimal(src())
-        except Exception as exc:  # noqa: BLE001
-            self.j.error("realized_pnl_query", msg=f"{type(exc).__name__}: {exc}", action="skip_entry")
-            return None
-        return self.realized_pnl
 
     def _decision_price(self, snap: Snapshot) -> tuple[Decimal | None, str]:
         """최근 체결가(WS)가 신선하면 그것, 아니면 REST 현재가."""

@@ -225,25 +225,26 @@ class OrderGateway:
 
     # ------------------------------------------------------------------ 대사
 
-    def history(self, *, exec_div: str = "0", session_code: str = "0") -> list[OrderRecord]:
+    def history(self, *, exec_div: str = "0", session_code: str = "0", timeout: float | None = None,
+                retries: int | None = None) -> list[OrderRecord]:
         """주문내역(연속조회로 모두). `exec_div` 0 전체·1 체결·2 미체결·3 미접수, `session_code` 0 전체·1 주간·2 야간."""
         payload = {
             "exec_div": exec_div, "trd_div": "0", "trd_tm_div_cd": session_code,
             "ord_div_cd": "0", "nxt_key": "",
         }
         records: list[OrderRecord] = []
-        for body in self.client.paginate("domestic_order-history", payload):
+        for body in self.client.paginate("domestic_order-history", payload, timeout=timeout, retries=retries):
             records.extend(parse_orders(body))
         return records
 
-    def open_orders(self) -> list[OrderRecord]:
-        """미체결 주문."""
-        return self.history(exec_div="2")
+    def open_orders(self, *, timeout: float | None = None, retries: int | None = None) -> list[OrderRecord]:
+        """미체결 주문. timeout·retries 는 주문 직전 미리 읽기처럼 오래 기다리면 안 되는 자리에서만(2026-12-08)."""
+        return self.history(exec_div="2", timeout=timeout, retries=retries)
 
-    def positions(self) -> list[Position]:
-        """보유 잔고."""
+    def positions(self, *, timeout: float | None = None, retries: int | None = None) -> list[Position]:
+        """보유 잔고. timeout·retries 는 open_orders 와 같음."""
         found: list[Position] = []
-        for body in self.client.paginate("domestic_open-interest", {"nxt_key": ""}):
+        for body in self.client.paginate("domestic_open-interest", {"nxt_key": ""}, timeout=timeout, retries=retries):
             found.extend(parse_positions(body))
         return found
 

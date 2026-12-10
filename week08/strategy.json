@@ -7,10 +7,10 @@
     "sym": "A066C000",
     "contract": "코스닥150 선물 2026-12월물",
     "session": "day",
-    "order_qty": 1,
+    "order_qty": 20,
     "multiplier": "10000",
     "tick": "0.1",
-    "note": "종목코드(sym)는 실행 때 종목 마스터의 근월물로 바뀐다 (contract.py). exit_mode: auction=15:45 종가, continuous=15:34:30. 2026-11-11 사용자 승인: 15:19:50 판단·15:20 진입 → 15:18:55 판단·15:19 진입 (research/desks/kq150/entry_1519_review/)"
+    "note": "종목코드(sym)는 실행 때 종목 마스터의 근월물로 바뀐다 (contract.py). exit_mode: auction=15:45 종가, continuous=15:34:30. 2026-11-11 사용자 승인: 15:19:50 판단·15:20 진입 → 15:18:55 판단·15:19 진입 (research/desks/kq150/entry_1519_review/). 2026-12-09 사용자 '주문도 20계약': order_qty 1→20, max_position 1→20, daily_loss_limit 30만(week02 원본값, 사용자가 정한 적 없음)→200만 = 손절 1번(10pt×20계약) 금액, 하루 1회 매매라 진입을 막지 않게만 둠. 2026-12-10: 판단 직전에 같은 계좌 14:30 전략 손익을 읽어 넣음(day_pnl.py). 한도 220만 = 15:19 손절 1번 200만 + 14:30 1계약 20pt 20만. 14:30 전략 손실이 20pt 이하면 15:19 전략은 그대로, 그보다 크게 잃은 날만 쉰다"
   },
   "params": {
     "threshold_pct": "3.0",
@@ -34,8 +34,8 @@
     "fill_poll_max_s": 8
   },
   "risk": {
-    "max_position": 1,
-    "daily_loss_limit": "300000",
+    "max_position": 20,
+    "daily_loss_limit": "2200000",
     "session_end_flat_minutes": 10
   },
   "backtest": {

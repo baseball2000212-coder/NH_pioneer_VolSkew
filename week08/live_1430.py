@@ -1,6 +1,6 @@
 """14:30 큰 날 매매 모의계좌 자동 기록 (코스닥150 선물 근월물 1계약). 2026-11-12 사용자 지시.
 
-규칙 (regime1430.py 의 S+(X3.0, E1500) 중 큰 날 조각, 가설 장부 kq_alpha/ledger.md C)
+규칙 (14:30 전략: 큰 날 14:30 진입 → 15:00 청산)
   14:29 봉 종가 ÷ 전 거래일 15:45 종가 − 1 = r29. |r29| ≥ 3% 면 14:30:00 에 r29 방향 시장가 진입 → 15:00:00 시장가 청산.
   15:19 장 막판 규칙(kq150 매매기)은 따로 그대로 돈다(15:00 청산 뒤라 안 겹침. 매매기는 판단 직전 잔고를 다시 읽는다).
   백테스트(1분봉, 수수료 + 1틱 뒤): 2022~26 147회 +2.23pt (t 2.6), 2026-10-02 ~ 11-11 13회 +45.0pt.
@@ -22,16 +22,15 @@ import argparse
 import csv
 import json
 import sys
-from datetime import time, timedelta
+from datetime import time
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
-# 7주차 제출본: 모든 파일이 이 폴더 하나에 있다(원본은 서버 research/desks/kq150/regime1430/).
-ROOT = HERE
+ROOT = HERE  # 제출본: 모든 파일이 이 폴더 하나에 있다(서버 원본은 research/desks/kq150/regime1430/)
 sys.path.insert(0, str(HERE))
-import open_probe as op  # noqa: E402  (시계·주문·주문내역 확인 도우미를 그대로 쓴다)
+import nh_exec as op  # noqa: E402  (시계·주문·주문내역 확인 도우미. 이전 공용 틀에서 14:30 전략이 쓰는 부분만 옮김)
 
 THRESH = Decimal("3")
 CRON_SCHEDULED = time(14, 20)
@@ -45,7 +44,8 @@ PRE_EXIT_AT = time(14, 59, 59)
 FLAT_CHECK = time(15, 0, 20)
 BARS_AT = time(15, 1, 30)
 STOP_PT = Decimal("10")
-STOP_POLL_S = 1.0
+STOP_POLL_S = 1.0                 # REST 조회로 감시할 때(웹소켓이 끊겼을 때)
+WS_POLL_S = 0.05                  # 웹소켓 가격인데 체결 신호(tick_event)가 없을 때만(시험용 가짜 피드). 실제는 체결 즉시 깸
 STOP_OFF = HERE / "STOP10_OFF"
 
 
@@ -65,21 +65,6 @@ def bt_stop_exit(side: int, entry: Decimal, bars: list[tuple[Decimal, Decimal, D
     return None
 
 
-def risk_verdict(risk_cfg: dict[str, Any], side: int, qty: int, position: int, realized_won: Decimal | None,
-                 multiplier: Decimal, killed: str = ""):
-    """진입 전 위험 검사(15:19 전략의 Trader 와 같은 RiskManager 규칙): 최대 보유 수량, 일일 손실 한도, 남은 한도 < 1회 손절 금액이면 금지.
-    realized_won 이 None(조회 실패)이면 한도를 확인할 수 없어 막는다. 반환은 nhapi.risk.Decision."""
-    from nhapi.risk import Decision, KillSwitch, RiskLimits, RiskManager
-    if realized_won is None:
-        return Decision(False, "오늘 실현손익을 조회하지 못해 일일 손실 한도를 확인할 수 없음")
-    kill = KillSwitch()
-    if killed:
-        kill.trigger(killed)
-    rm = RiskManager(RiskLimits.from_dict(risk_cfg), kill)
-    return rm.can_enter("buy" if side > 0 else "sell", qty, position=position, realized_pnl=realized_won,
-                        one_stop_loss=STOP_PT * multiplier * qty)
-
-
 def decide(prev_close: Decimal | None, price: Decimal | None) -> tuple[int, Decimal | None]:
     """r29 (%) 와 방향. |r| ≥ 3% 면 ±1, 아니면 0."""
     if prev_close is None or price is None or prev_close <= 0:
@@ -91,32 +76,11 @@ def decide(prev_close: Decimal | None, price: Decimal | None) -> tuple[int, Deci
 
 
 class Big1430(op.Probe):
-    def alarm(self, text: str) -> None:
-        line = f"{op.now_kst():%Y-%m-%d %H:%M:%S} [14:30 큰 날 매매] {text}"
-        (op.LIVE / "logs").mkdir(exist_ok=True)
-        with (op.LIVE / "logs" / f"ALERTS-{op.now_kst():%Y%m%d}.txt").open("a", encoding="utf-8") as f:
-            f.write(line + "\n")
-        if self.j is not None:
-            self.j.error("alarm", msg=text, action="person")
-        print(line, flush=True)
-
-    def save(self) -> None:
-        path = HERE / ("runs_dry.csv" if self.args.dry else "runs.csv")
-        row = {k: ("" if v is None else str(v)) for k, v in self.row.items()}
-        old: list[dict[str, str]] = []
-        if path.exists():
-            with path.open(encoding="utf-8", newline="") as f:
-                old = [r for r in csv.DictReader(f) if r.get("day") != row.get("day") or r.get("source") != row.get("source")]
-        cols: list[str] = []
-        for d in old + [row]:
-            cols += [c for c in d if c not in cols]
-        with path.open("w", encoding="utf-8", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=cols)
-            w.writeheader()
-            w.writerows(sorted(old + [row], key=lambda r: (r.get("day", ""), r.get("source", ""))))
-        if self.j is not None:
-            self.j.event("summary", "요약", **{k: v for k, v in row.items() if k != "sym"})
-        print("요약:", json.dumps(row, ensure_ascii=False))
+    ALARM_TAG = "14:30 큰 날 매매"
+    LOG_DIR = HERE / "logs"
+    LOG_NAME = "big1430"
+    RUNS_DIR = HERE
+    RUNS_KEY = ("day", "source")           # 같은 날·같은 원천 줄은 바꾸고 날짜순 정렬
 
     def bars(self) -> dict[str, Any]:
         n = op.now_kst()
@@ -138,34 +102,11 @@ class Big1430(op.Probe):
         return out
 
     def run(self) -> int:
-        from nhapi import Client, Journal, load_config
-        from nhapi.instruments import MasterStore
-        from nhapi.orders import OrderGateway
-        from contract import plan_day
-        from live import LiveFeed
-        from run import load_strategy
-        from dataclasses import replace
-
         started = op.now_kst()
-        day = started.strftime("%Y%m%d")
-        self.row.update(day=day, source="dry" if self.args.dry else "paper", started_local=op.iso(started),
+        self.row.update(day=started.strftime("%Y%m%d"), source="dry" if self.args.dry else "paper", started_local=op.iso(started),
                         cron_delay_s=round((started - op.at(CRON_SCHEDULED)).total_seconds(), 1) if not self.args.dry else "")
-        store = MasterStore(op.LIVE / ".nhapi_cache")
-        store.download()
-        plan = plan_day(store.load(), started.date())
-        self.row.update(plan=plan.reason, sym=plan.front or "")
-        if not plan.trade:
-            self.row["outcome"] = f"skip:{plan.reason}"
+        if not self.connect(started):
             return 0
-        self.sym = plan.front
-        cfg = replace(load_strategy(op.LIVE / "strategy.json"), sym=self.sym)
-        self.cfg = cfg
-        (HERE / "logs").mkdir(exist_ok=True)
-        self.j = Journal(HERE / "logs" / f"big1430-{day}{'-dry' if self.args.dry else ''}.jsonl", f"big1430-{day}", mode="smoke", sym=self.sym)
-        self.j.event("start", "시작", **{k: v for k, v in self.row.items() if k != "sym"})
-        self.client = Client(load_config(), journal=self.j)
-        self.gw = OrderGateway(self.client, journal=self.j)
-        self.feed = LiveFeed(self.client, cfg, self.j)
         try:
             return self._run()
         finally:
@@ -173,6 +114,7 @@ class Big1430(op.Probe):
 
     def _run(self) -> int:
         r = self.row
+        self.start_ws()                                   # 14:20 켬: 14:29:58 판단·10pt 손절 감시를 웹소켓 가격으로(끊기면 조회)
         pc = self.feed.prev_close()                       # 전 거래일 15:45 봉 종가 (매매기와 같은 정의)
         r["prev_close"] = pc
         if self.args.dry:
@@ -185,13 +127,6 @@ class Big1430(op.Probe):
             self.alarm(f"늦게 켜짐 {r['started_local']} — 14:30 진입 시각 지남, 안 함")
             r["outcome"] = "late_start"
             return 1
-        from daily_pnl import make_realized_fn
-        from nhapi.timeutil import yyyymmdd
-        try:                                              # 일일 손실 한도용 오늘 실현손익: 판단 전에 미리 읽는다(실패하면 None → 진입 거부)
-            realized: Decimal | None = make_realized_fn(self.gw, self.sym, self.cfg.multiplier, today=lambda: yyyymmdd(op.now_kst()))()
-        except Exception as exc:  # noqa: BLE001
-            self.j.error("realized_pnl_query", msg=f"{type(exc).__name__}: {exc}", action="skip_entry")
-            realized = None
         if self.wait_until(DECIDE_AT, watch_kill=True):
             r["outcome"] = f"skip:kill({op.killed()})"
             return 0
@@ -208,18 +143,9 @@ class Big1430(op.Probe):
             self.score(side)
             return 0
         pos = self.net_position()
-        opens = [o for o in self.gw.open_orders() if o.sym == self.sym and int(o.remaining_qty or 0) > 0]
+        opens = self.open_orders_mine()
         if pos != 0 or opens or op.killed():
             r["outcome"] = "skip:existing_position" if (pos or opens) else f"skip:kill({op.killed()})"
-            return 0
-        # 일일 손실 한도·최대 보유 수량(15:19 전략과 같은 RiskManager 규칙). 오늘 실현손익은 NH 체결내역에서 읽는다.
-        # (실현손익은 시작 직후 14:20 대에 미리 읽어 둔다 — 14:29:58~14:30:00 사이에 조회를 더 끼우면 진입이 늦어진다)
-        verdict = risk_verdict(self.cfg.risk, side, 1, pos, realized, self.cfg.multiplier, op.killed())
-        r.update(realized_pnl_won=realized, risk_allowed=verdict.allowed)
-        self.j.event("risk_check", "진입 전 위험 검사", allowed=verdict.allowed, reason=verdict.reason, realized_pnl_won=realized)
-        if not verdict.allowed:
-            self.alarm(f"위험 검사로 진입 안 함: {verdict.reason}")
-            r["outcome"] = "skip:risk"
             return 0
         self.wait_until(ENTRY_AT)
         order_side = "buy" if side > 0 else "sell"
@@ -237,11 +163,7 @@ class Big1430(op.Probe):
         ref = we.get("fill") if we.get("fill") is not None else price
         stopped = self.watch_stop(side, Decimal(str(ref)))
         k = self.wait_until(PRE_EXIT_AT, watch_kill=True)
-        try:
-            pos = self.net_position()                     # 이중 청산 막기: 남은 수량만 — 정각 1초 전에 미리(PRE_EXIT_AT 설명)
-        except Exception as exc:  # noqa: BLE001
-            self.j.error("net_position", msg=f"{type(exc).__name__}: {exc}", action="assume_side")
-            pos = side
+        pos = self.position_or_assume(side, already_out=stopped)   # 이중 청산 막기: 남은 수량만 — 정각 1초 전에 미리(PRE_EXIT_AT 설명)
         r["exit_pos_checked_local"] = op.iso(op.now_kst())
         self.j.event("exit_position", "15:00 청산 수량 미리 확인", position=pos, local=r["exit_pos_checked_local"])
         if not k and pos != 0:
@@ -282,6 +204,9 @@ class Big1430(op.Probe):
                 r.update(stop_status="kill", stop_quotes=n_q, stop_bad_quotes=n_bad, stop_worst_pt=worst)
                 return False
             t0 = op.now_kst()
+            ev = self.tick_event()
+            if ev is not None:
+                ev.clear()                                # 읽기 전에 지움 → 읽은 뒤 들어온 체결은 아래 wait 가 바로 깨움
             q = self.quote()
             n_q += 1
             try:
@@ -304,7 +229,12 @@ class Big1430(op.Probe):
                         return False
                     return self._stop_exit(side)
             now = op.now_kst()                            # 마지막 대기는 end 에서 끊는다(15:00 청산 수량 확인이 늦지 않게)
-            op._time.sleep(max(0.0, min(STOP_POLL_S - (now - t0).total_seconds(), (end - now).total_seconds())))
+            left = (end - now).total_seconds()
+            if q.get("src") == "ws" and ev is not None:
+                ev.wait(max(0.0, min(STOP_POLL_S, left)))    # 새 체결이 오는 즉시 깸(들여다보는 간격 없음). 1초 안 오면 킬스위치 등 다시 봄
+            else:
+                poll = WS_POLL_S if q.get("src") == "ws" else STOP_POLL_S
+                op._time.sleep(max(0.0, min(poll - (now - t0).total_seconds(), left)))
         r.update(stop_status="not_hit", stop_quotes=n_q, stop_bad_quotes=n_bad, stop_worst_pt=worst)
         return False
 
@@ -314,21 +244,7 @@ class Big1430(op.Probe):
         if pos == 0:
             r["stop_status"] = "flat"
             return False
-        tries = []
-        ex = self.send("sell" if pos > 0 else "buy", "market", None, "stop10", qty=abs(pos))
-        tries.append(ex)
-        t_fast = op.now_kst().time()
-        w = self.watch(ex["order_no"], (op.now_kst() + timedelta(seconds=10)).time(), t_fast) if ex["order_no"] else {"filled": 0}
-        if w.get("filled", 0) < 1:
-            pos = self.net_position()
-            if pos != 0:
-                self.cleanup()
-                op._time.sleep(5.0)
-                pos = self.net_position()
-                if pos != 0:
-                    ex = self.send("sell" if pos > 0 else "buy", "market", None, "stop10_retry", qty=abs(pos))
-                    tries.append(ex)
-                    w = self.watch(ex["order_no"], (op.now_kst() + timedelta(seconds=15)).time(), t_fast) if ex["order_no"] else w
+        tries, ex, w = self.market_exit(pos, "stop10", "stop10_retry", 10.0, op.now_kst().time(), 5.0, 15.0)
         r.update(stop_exit_sent_local=tries[0]["sent_local"], stop_exit_rtt_ms=tries[0]["rtt_ms"], stop_exit_order_no=ex["order_no"],
                  stop_exit_status=ex["status"], stop_exit_fill=w.get("fill"), stop_exit_exec_time=w.get("exec_time", ""),
                  stop_exit_tries=len(tries))
@@ -382,14 +298,7 @@ def backfill(start: str = "20261002") -> None:
         if side:
             row["pnl_bt_pt"] = round(float(op.net_pt(side, Decimal(str(x.o1430)), Decimal(str(x.o1500)))), 2)
         new.append({k: str(v) for k, v in row.items()})
-    rows = sorted(keep + new, key=lambda r: (r["day"], r.get("source", "")))
-    cols: list[str] = []
-    for d in rows:
-        cols += [c for c in d if c not in cols]
-    with path.open("w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=cols)
-        w.writeheader()
-        w.writerows(rows)
+    op.write_csv(path, sorted(keep + new, key=lambda r: (r["day"], r.get("source", ""))))
     t = [float(r["pnl_bt_pt"]) for r in new if r.get("pnl_bt_pt")]
     print(f"채움 {len(new)}일, 매매 {len(t)}번, 합 {sum(t):+.1f}pt")
 

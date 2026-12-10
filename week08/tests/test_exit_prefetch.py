@@ -1,7 +1,7 @@
 """정각 청산 앞 잔고 조회 빼기 (2026-11-27, 사용자 "왜 3시에 청산잔고를 조회하지").
 
 11/27 C 15:00 청산은 15:00:00.000 잔고 조회(0.10초) 뒤에 주문이 나갔다(15:00:00.101). 이제 청산 수량은 정각 1초 전에 읽고
-정각에는 주문만 낸다. B 09:45 청산·B14 09:05 자르기도 같은 구조. 잔고·미체결 조회가 0.1초씩 걸리는 가짜 창구로 확인한다.
+정각에는 주문만 낸다. 잔고·미체결 조회가 0.1초씩 걸리는 가짜 창구로 확인한다.
 """
 import importlib.util
 import sys
@@ -21,7 +21,6 @@ def _load(name):
     return mod
 
 
-tb = _load("test_open_probe_b14")      # B 하루 흐름 틀
 tc = _load("test_big1430_stop")        # C 하루 흐름 틀
 LAG = 0.1
 
@@ -33,18 +32,18 @@ def slow_gw(base):
             super().__init__(*a, **k)
             self.sent, self.queries, self.fail_pos = [], [], 0
 
-        def positions(self):
+        def positions(self, **kw):   # 12/8~ 빠른 조회 인자(timeout·retries)를 받는다
             self.queries.append(("pos", self.clock.now()))
             self.clock.sleep(LAG)
             if self.fail_pos > 0:
                 self.fail_pos -= 1
                 raise RuntimeError("timeout")
-            return super().positions()
+            return super().positions(**kw)
 
-        def open_orders(self):
+        def open_orders(self, **kw):
             self.queries.append(("open", self.clock.now()))
             self.clock.sleep(LAG)
-            return super().open_orders()
+            return super().open_orders(**kw)
 
         def place(self, req):
             self.sent.append(self.clock.now())
@@ -103,58 +102,6 @@ class TestC1500(_Patched):
         self.assertEqual(r["exit_reason"], "stop10")
         self.assertEqual(r["final_position"], 0)
         self.assertNotIn("alarms", r)
-
-
-class TestB(_Patched):
-    mod = tb
-
-    def test_0945_exit_on_the_bell(self):
-        rc, r, orders = tb.run_day(999.0, side_yday_up=True)          # 매도 진입, 09:05 이익 → 보유
-        g = self.gw()
-        bell = g.sent[0].replace(hour=9, minute=45, second=0, microsecond=0)
-        late = (g.sent[-1] - bell).total_seconds()
-        self.assertGreaterEqual(late, 0.0)
-        self.assertLess(late, 0.005)
-        self.assertFalse([t for k, t in g.queries if bell <= t < g.sent[-1]])
-        self.assertEqual(r["exit_rule"], "0945")
-        self.assertEqual(r["final_position"], 0)
-
-    def test_b14_cut_on_the_bell(self):
-        rc, r, orders = tb.run_day(999.0, side_yday_up=False)         # 매수 진입, 09:05 손해 → 자름
-        g = self.gw()
-        bell = g.sent[0].replace(hour=9, minute=5, second=0, microsecond=0)
-        self.assertEqual([o[1] for o in orders], ["buy", "sell"])
-        late = (g.sent[1] - bell).total_seconds()
-        self.assertGreaterEqual(late, 0.0)
-        self.assertLess(late, 0.005)                                   # 전에는 잔고·미체결 0.2초 뒤
-        pre = [k for k, t in g.queries if bell - timedelta(seconds=1.0) <= t < bell]
-        self.assertIn("pos", pre)
-        self.assertIn("open", pre)
-        self.assertFalse([t for k, t in g.queries if bell <= t < g.sent[1]])
-        self.assertEqual(r["b14_status"], "ok")
-        self.assertEqual(r["exit_rule"], "b14_cut")
-
-    def test_b14_precheck_failure_falls_back(self):
-        # 09:04:59 미리 읽기 실패는 기록만, 자를 때 예전처럼 다시 읽는다
-        orig_wait = tb.op.Probe.wait_until
-
-        def wait_until(p, t, **k):
-            out = orig_wait(p, t, **k)
-            if t == tb.op.B14_PRE_AT:
-                p.gw.fail_pos = 1                                      # 바로 다음 잔고 조회만 실패
-            return out
-        tb.op.Probe.wait_until = wait_until
-        try:
-            rc, r, orders = tb.run_day(999.0, side_yday_up=False)
-        finally:
-            tb.op.Probe.wait_until = orig_wait
-        self.assertEqual(rc, 0)
-        self.assertEqual([o[1] for o in orders], ["buy", "sell"])
-        self.assertEqual(orders[1][0], "09:05:00")
-        self.assertEqual(r["b14_status"], "ok")
-        self.assertEqual(r["final_position"], 0)
-        late = [t for k, t in self.gw().queries if k == "pos" and t.hour == 9 and t.minute == 5 and t.second == 0]
-        self.assertTrue(late, "미리 읽기 실패 뒤 다시 읽지 않았다")
 
 
 if __name__ == "__main__":

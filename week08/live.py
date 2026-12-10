@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from nhapi import Client, Journal
+from nhapi.client import FAST_TIMEOUT
 from nhapi.orders import OrderGateway, OrderRequest
 from nhapi.parsers import parse_bars, parse_price
 from nhapi.timeutil import iso_ms, now_kst, yyyymmdd
@@ -54,6 +55,8 @@ class LiveFeed:
         self._bid: Decimal | None = None
         self._ask: Decimal | None = None
         self._ticks = 0
+        #: 체결이 들어올 때마다 켜짐 — 손절 감시가 들여다보지 않고 이걸 기다리다 바로 깬다(2026-12-08, 14:30 전략). 15:19 전략은 안 씀.
+        self.tick_event = threading.Event()
         self._tick_file = tick_path.open("a", encoding="utf-8", newline="\n") if tick_path else None
         self._stream: StreamClient | None = None
         self._thread: threading.Thread | None = None
@@ -114,6 +117,7 @@ class LiveFeed:
             if ask is not None and ask > 0:
                 self._ask = ask
             self._ticks += 1
+        self.tick_event.set()
         if self._tick_file:
             self._tick_file.write(json.dumps({
                 "ts": iso_ms(now), "api": api_id, "exch_tm": body.get("exch_tm"), "price": body.get("last_pric"),
@@ -135,11 +139,12 @@ class LiveFeed:
     def warm_connection(self) -> None:
         """주문과 같은 HTTP 연결을 살려 두는 현재가 조회 한 번(2026-11-27, runner.WARM_* 설명).
         다시 시도하지 않는다(대기가 주문을 늦추지 않게). 시세 등급 한도라 주문 등급 한도와 겹치지 않는다. 실패는 부르는 쪽이 기록."""
-        self.client.call("domestic_price", {"sym": self.cfg.sym})
+        self.client.call("domestic_price", {"sym": self.cfg.sym}, timeout=FAST_TIMEOUT)   # 2026-12-08: 매달리면 0.5초에 포기
 
     def rest_last(self) -> Decimal | None:
         try:
-            quote = parse_price(self.client.query("domestic_price", {"sym": self.cfg.sym}).body)
+            # 2026-12-08: 한 번 0.5초, 한 번만 다시(최악 약 1.5초). 전에는 10초 × 4번 + 쉼 = 최악 43초를 붙잡을 수 있었다
+            quote = parse_price(self.client.query("domestic_price", {"sym": self.cfg.sym}, retries=1, timeout=FAST_TIMEOUT).body)
         except Exception as exc:  # noqa: BLE001 — 보조 경로라 실패는 기록만 하고 None.
             self.j.error("rest_price", msg=f"{type(exc).__name__}: {exc}", action="none")
             return None
