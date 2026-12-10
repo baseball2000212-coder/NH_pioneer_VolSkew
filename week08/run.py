@@ -1,6 +1,6 @@
 """실행 진입점 — 장 막판 모멘텀(3% 규칙).
 
-    python run.py --env paper --mode backtest    --run-id bt1            # [백테스트] (주문 없음, 네트워크 없음)
+    python run.py --env paper --mode backtest    --run-id bt1            # [백테스트] (주문 없음, 네트워크 없음) 입력: results/backtest_input_daily.csv
     python run.py --env paper --mode paper-sim   --run-id sim-1028       # [자체 시뮬레이션(종이 체결)] 시세만 쓰고 주문은 내지 않음
     python run.py --env paper --mode paper-order --run-id ord-1028 --confirm-orders   # [모의계좌 주문] 실제 모의 주문
 
@@ -37,14 +37,17 @@ def run_backtest(args: argparse.Namespace) -> int:
     import backtest
 
     logs = Path(args.logs)
-    # 2026-11-11: 15:18 판단 → 15:19 진입은 p1518·o1519 칸이 있는 NH 입력표가 필요하다(팀 KIS 입력표에는 없음)
-    nh_input = HERE.parents[1] / "data" / "ext" / "nh_kq150_1m" / "daily_input.csv"
+    # 2026-11-11: 15:18 판단 → 15:19 진입은 p1518·o1519 칸이 있는 NH 입력표가 필요하다(팀 KIS 입력표에는 없음).
+    # 서버 입력표를 이 폴더 data/ext/nh_kq150_1m/ 에 두면 그걸 쓰고, 없으면 results 입력표(analysis/build_backtest_input.py)를 쓴다.
+    nh_input = HERE / "data" / "ext" / "nh_kq150_1m" / "daily_input.csv"
     src = nh_input if nh_input.exists() else HERE / "results" / "backtest_input_daily.csv"
+    team_ref = HERE / "results" / "team_trades_reference.csv"
+    # 거래표는 backtest_run_trades.csv 에 쓴다. results/backtest_trades.csv 는 발표 숫자 근거라 덮지 않는다.
     return backtest.main([
         "run", "--input", str(src), "--strategy", str(args.strategy),
-        "--out", str(HERE / "results" / "backtest_result.json"), "--trades", str(HERE / "results" / "backtest_trades.csv"),
+        "--out", str(HERE / "results" / "backtest_result.json"), "--trades", str(HERE / "results" / "backtest_run_trades.csv"),
         "--journal", str(logs / f"{args.run_id}.jsonl"), "--run-id", args.run_id,
-        "--team-ref", str(HERE / "results" / "team_trades_reference.csv"),
+        *(["--team-ref", str(team_ref)] if team_ref.exists() else []),
     ])
 
 

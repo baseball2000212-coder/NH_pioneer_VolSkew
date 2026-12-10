@@ -1,3 +1,6 @@
+"""연도별 1분봉 백테스트: A(15:19)·C(14:30), 손절 없음·10pt 손절. 결과는 화면에 찍는다.
+서버(~/quant-team) 자료가 있어야 돈다. 결과 사본은 results/backtest_yearly.txt
+"""
 import csv, glob, os, math
 import numpy as np
 R = os.path.expanduser("~/quant-team"); FEE = 0.000098

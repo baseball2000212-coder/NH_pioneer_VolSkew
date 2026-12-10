@@ -1,5 +1,6 @@
 """A·C 모의 주문 시각표: 정해진 시각 대비 보낸 시각, 왕복, NH 접수, 직전 통신 뒤 쉰 시간, 주문 직전 10초 안 연결 유지 조회 수.
 A: kq150/live/logs/paper-order-*.jsonl, w06-a20-paper-order-*.jsonl / C: research/desks/kq150/regime1430/logs/big1430-YYYYMMDD.jsonl
+서버(~/quant-team) 자료가 있어야 돈다. 결과는 화면(csv)에 찍는다. 결과 사본은 results/order_timing.csv
 """
 import csv
 import glob

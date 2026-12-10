@@ -2,6 +2,7 @@
 A: kq150/live/logs/paper-order-*.jsonl(1계약) + w06-a20-paper-order-*.jsonl(20계약). 손익은 실제 규칙대로 15:45 종가(그날 KA 체결 기록의 15:45:00 단일가)로 다시 계산.
 C: research/desks/kq150/regime1430/runs.csv(source=paper) 그대로.
 비용: 수수료 편도 0.0098%. 1pt = 계약당 1만 원.
+서버(~/quant-team) 자료가 있어야 돈다. 결과는 화면(csv)에 찍는다. 결과 사본은 results/mock_runs_A_1519.csv·mock_runs_C_1430.csv
 """
 import csv
 import glob

@@ -1,10 +1,10 @@
 """C(14:30 큰 날 매매) 실행 틀: 시계·연결 데우기·주문·주문내역 확인·청산 재시도·기록. live_1430.Big1430 이 물려받는다.
 
-2026-12-10 이전 공용 틀(Probe)에서 14:30 전략이 쓰는 부분만 여기로 옮겼다(옮긴 코드는 한 줄도 바꾸지 않음).
+2026-12-10 서버 공용 실행 틀에서 14:30 전략이 쓰는 부분만 여기로 옮겼다(동작은 그대로, 이름만 정리).
 
 안전
   - 모의(paper) 전용(OrderGateway 가 paper 가 아니면 주문을 막는다).
-  - kq150/live/STOP 또는 state/KILL 이 있으면 진입하지 않고, 보유 중이면 바로 청산한다(killed()).
+  - 이 폴더 STOP 또는 state/KILL 이 있으면 진입하지 않고, 보유 중이면 바로 청산한다(killed()).
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ for _s in (sys.stdout, sys.stderr):
 
 TICK = Decimal("0.1")
 FEE = Decimal("0.000098")
-# 연결 데우기(2026-11-27 사용자 "BC도 넣고", kq150/live/runner.py WARM_* 와 같은 값): HTTP 연결은 5초 넘게 안 쓰면 닫혀
+# 연결 데우기(2026-11-27, runner.py WARM_* 와 같은 값): HTTP 연결은 5초 넘게 안 쓰면 닫혀
 # 그 뒤 첫 요청이 연결을 새로 맺느라 0.1~0.3초 늦다(서버 시험: 6.5초 쉰 뒤 시세 조회 0.16~0.18초, 2.5초 안 0.05~0.06초).
 # 기다리는 시각 10초 전부터 2.5초마다 현재가 조회, 그 시각 1초 안쪽에선 안 한다(조회가 주문을 늦추지 않게).
 WARM_EVERY_S = 2.5
@@ -72,7 +72,7 @@ def adverse_ticks(side_of_order: int, fill: Decimal | None, ref: Decimal | None)
 
 # ---------------------------------------------------------------- 실행 보조
 
-def b14_quote_ok(bid: Decimal | None, ask: Decimal | None, last: Decimal | None) -> bool:
+def quote_ok(bid: Decimal | None, ask: Decimal | None, last: Decimal | None) -> bool:
     """판단 가격 검사: 매수1 > 0, 매도1 > 매수1, 매수1 − 0.5pt ≤ last ≤ 매도1 + 0.5pt."""
     if bid is None or ask is None or last is None:
         return False
@@ -135,7 +135,7 @@ class Probe:
     """C(14:30 큰 날, live_1430.Big1430 가 물려받음) 실행 틀: 시계·데우기·주문·주문내역·청산 재시도·기록."""
     ALARM_TAG = "14:30 큰 날 매매"
     LOG_DIR = HERE / "logs"
-    LOG_NAME = "open-probe"
+    LOG_NAME = "big1430"
     RUNS_DIR = HERE
     RUNS_KEY: tuple[str, ...] = ()         # 비면 뒤에 붙이기, C 는 (day, source) 로 바꾸기
 

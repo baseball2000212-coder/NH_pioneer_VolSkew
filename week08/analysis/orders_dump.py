@@ -1,4 +1,8 @@
-"""틱(KA)을 공격 주문으로 묶기: 같은 방향 체결이 3ms 안에 이어지면 한 주문. 방향 = 체결가 ≥ 매도1호가 매수, ≤ 매수1호가 매도."""
+"""틱(KA)을 공격 주문으로 묶기: 같은 방향 체결이 3ms 안에 이어지면 한 주문. 방향 = 체결가 ≥ 매도1호가 매수, ≤ 매수1호가 매도.
+
+    python orders_dump.py YYYYMMDD > 결과.csv
+서버(~/quant-team) 자료가 있어야 돈다. 결과 사본은 results/orders_YYYYMMDD_1400_1545.csv
+"""
 import gzip, json, sys, csv
 from datetime import datetime
 day = sys.argv[1]

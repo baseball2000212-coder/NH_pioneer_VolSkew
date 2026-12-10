@@ -1,5 +1,6 @@
 # 코스닥150 선물 자동매매 일정 (AWS 서울 서버 cron, 12/8 부터. 서버 시각 Asia/Seoul)
 # $R = scripts/cloud/run_job.sh <작업>  — 작업마다 로그를 남기고, 같은 작업이 겹쳐 돌지 않게 막는다.
+#      run_job.sh 와 letf_daily 작업 코드는 서버에만 있고 이 폴더에는 없다.
 # 사람 손 없이 매일 이 순서로 돈다.
 
 29 8   * * 1-5  $R recorder         # 08:29 시세·호가 기록 시작(recorder.py, 15:50 끝)
@@ -7,4 +8,4 @@
 20 14  * * 1-5  $R kq150_big1430    # 14:20 14:30 전략 시작 → live_1430.py --confirm-orders
 55 14  * * 1-5  $R kq150_trader     # 14:55 15:19 전략 시작 → run.py --env paper --mode paper-order --confirm-orders
                                     #       (20계약 시험일은 run_w06.py --mode paper-order --confirm-orders)
-25 16  * * 1-5  $R letf_daily       # 16:25 레버리지 ETF 분할 주문 흔적 기록(줄기 분석 자료)
+25 16  * * 1-5  $R letf_daily       # 16:25 레버리지 ETF 분할 주문 흔적 기록(줄기 분석 자료, 코드 미포함)

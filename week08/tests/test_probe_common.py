@@ -77,14 +77,14 @@ def probe(clock, gw):
 
 class TestMarketExit(unittest.TestCase):
     def test_retry_at_clock_times(self):            # 시각으로 준 경우
-        clock = Clock(datetime(2026, 12, 8, 9, 5, 0, tzinfo=KST))
+        clock = Clock(datetime(2026, 12, 8, 14, 45, 0, tzinfo=KST))
         gw = Gw(clock)
         p = probe(clock, gw)
-        tries, last, w = p.market_exit(1, "b14_cut", "b14_cut_retry", time(9, 5, 10), time(9, 5, 0), time(9, 5, 15), time(9, 5, 30))
-        self.assertEqual([t["purpose"] for t in tries], ["b14_cut", "b14_cut_retry"])
-        self.assertEqual(last["purpose"], "b14_cut_retry")
+        tries, last, w = p.market_exit(1, "stop_cut", "stop_cut_retry", time(14, 45, 10), time(14, 45, 0), time(14, 45, 15), time(14, 45, 30))
+        self.assertEqual([t["purpose"] for t in tries], ["stop_cut", "stop_cut_retry"])
+        self.assertEqual(last["purpose"], "stop_cut_retry")
         self.assertEqual(gw.cancels, 1)
-        self.assertEqual(gw.sent[1][0][:8], "09:05:15")
+        self.assertEqual(gw.sent[1][0][:8], "14:45:15")
         self.assertEqual(w["filled"], 1)
         self.assertEqual(p.net_position(), 0)
 
@@ -100,10 +100,10 @@ class TestMarketExit(unittest.TestCase):
         self.assertEqual(w["filled"], 1)
 
     def test_no_retry_when_filled(self):
-        clock = Clock(datetime(2026, 12, 8, 9, 45, 0, tzinfo=KST))
+        clock = Clock(datetime(2026, 12, 8, 14, 55, 0, tzinfo=KST))
         gw = Gw(clock, fill_first=True)
         p = probe(clock, gw)
-        tries, last, w = p.market_exit(1, "exit", "exit_retry", time(9, 47), None, time(9, 47, 30), time(9, 50))
+        tries, last, w = p.market_exit(1, "exit", "exit_retry", time(14, 57), None, time(14, 57, 30), time(15, 0))
         self.assertEqual(len(tries), 1)
         self.assertEqual(gw.cancels, 0)
         self.assertEqual(w["filled"], 1)
@@ -158,7 +158,7 @@ class TestFastTimeout(unittest.TestCase):
 
 class TestWsQuote(unittest.TestCase):
     def _probe(self, last_age_s, ws_on=True):
-        clock = Clock(datetime(2026, 12, 8, 9, 5, 0, tzinfo=KST))
+        clock = Clock(datetime(2026, 12, 8, 14, 29, 58, tzinfo=KST))
         op.now_kst = clock.now
         p = op.Probe(types.SimpleNamespace(dry=False, confirm_orders=True))
         p.sym, p.j = "KQ", J()

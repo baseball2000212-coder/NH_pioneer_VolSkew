@@ -1,9 +1,9 @@
-﻿..\..\..\.venv\Scripts\python.exe : C:\Users\seung\REST_API_Pioneer_1st\week08\work\volskew\task2.py:266: RuntimeWarnin
+﻿..\..\..\.venv\Scripts\python.exe : C:\Users\<user>\REST_API_Pioneer_1st\week08\work\volskew\task2.py:266: RuntimeWarnin
 g: invalid value encountered in log1p
 At line:4 char:1
 + ..\..\..\.venv\Scripts\python.exe task2.py > out2\run.log 2>&1; Selec ...
 + ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : NotSpecified: (C:\Users\seung\...ntered in log1p:String) [], RemoteException
+    + CategoryInfo          : NotSpecified: (C:\Users\<user>\...ntered in log1p:String) [], RemoteException
     + FullyQualifiedErrorId : NativeCommandError
  
   g0 = [float(np.mean(np.log1p((tr.gross - base_c).values * n * PT_WON / W))) for n in range(1, 2001)]

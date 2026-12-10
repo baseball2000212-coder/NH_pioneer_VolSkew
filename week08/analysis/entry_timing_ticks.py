@@ -2,6 +2,7 @@
 보통 날: 진입 시각 t 직전 체결가로 r = p/전일 종가 − 1 (종가 = 그날 마지막 체결 = 종가 단일가. 11/19 수능일은 16:45), 0 < |r| < 3% 면 sign(r) 방향, t 의 체결가로 진입 → 15:45 종가.
 큰 날: |r| ≥ 3% 면 sign(r) 방향, t 체결가 → 15:00:00 직후 체결가.
 비용 = 수수료 0.0098%×(진입+청산) + 0.1pt.
+서버(~/quant-team) 자료가 있어야 돈다. /tmp/w07 에 쓴다. 결과 사본은 results/entry_grid_ticks.csv·tick_days.csv
 """
 import csv
 import gzip

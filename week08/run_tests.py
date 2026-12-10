@@ -1,6 +1,6 @@
 """pytest 없이 tests/test_*.py 를 돌린다 (pytest 가 설치돼 있으면 그쪽을 써도 같다).
-  python kq150/live/run_tests.py            # 전부
-  python kq150/live/run_tests.py trader     # 이름에 trader 가 든 파일만
+  python run_tests.py            # week08 폴더에서. 전부
+  python run_tests.py trader     # 이름에 trader 가 든 파일만
 지원: tmp_path 인자, pytest.raises, pytest.mark.parametrize (테스트가 쓰는 만큼만).
 """
 import importlib.util

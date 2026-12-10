@@ -1,7 +1,7 @@
-"""진입 시각별 1분봉 백테스트(data/ext/nh_kq150_1m, 2022-01 ~ 2026-12-04) -> results/entry_grid.csv.
+"""진입 시각별 1분봉 백테스트(data/ext/nh_kq150_1m, 2022-01 ~ 2026-12-04) -> /tmp/w07/entry_grid.csv.
 보통 날(0 < |r| < 3%, r = 진입 직전 분 종가 / 전 거래일 15:45 종가 - 1): 진입 분 시가 -> 15:45 종가.
 큰 날(|r| >= 3%): 진입 분 시가 -> 15:00 분 시가. 비용 = 수수료 0.0098% x (진입가 + 청산가) + 0.1pt. 손절 없음. 1계약.
-서버(~/quant-team)에서 실행.
+서버(~/quant-team) 자료가 있어야 돈다. 결과 사본은 results/entry_grid.csv
 """
 import csv
 import glob

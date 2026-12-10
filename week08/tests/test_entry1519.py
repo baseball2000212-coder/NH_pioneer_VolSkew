@@ -38,7 +38,8 @@ def test_new_bars_are_used_for_decision_entry_and_stop_window():
 
 
 def test_run_backtest_refuses_input_without_new_columns():
-    rows = bt.read_input(ROOT / "results" / "backtest_input_daily.csv")   # 팀 KIS 입력표: p1518 없음
+    rows = [{k: r[k] for k in bt.INPUT_FIELDS}                            # week02 칸만 남긴 입력표: p1518 없음
+            for r in bt.read_input(ROOT / "results" / "backtest_input_daily.csv")]
     try:
         bt.run_backtest(rows, CFG)
     except ValueError as exc:

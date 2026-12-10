@@ -1,18 +1,20 @@
 """[백테스트] 장 막판 모멘텀(3% 규칙) — 표준 라이브러리만 쓴다.
 
 두 단계:
-    extract  팀 제공 1분봉 폴더(YYYYMMDD.csv) → 일별 입력표(results/backtest_input_daily.csv)
+    extract  팀 제공 1분봉 폴더(YYYYMMDD.csv) → week02 형식 일별 입력표 (지금 results 입력표는 analysis/build_backtest_input.py 로 만든다)
     run      일별 입력표 + strategy.json → 결과 JSON·거래표 CSV (가정이 결과 JSON 안에 들어간다)
 
 사용 데이터와 가정 (결과 JSON `assumptions` 에도 그대로 저장):
-    - 1분봉: 한국투자증권 API 로 받은 코스닥150 선물 최근월물 (팀 제공). NH 모의 서버 시세가 아니다.
+    - 1분봉: NH 차트 API 코스닥150 연결선물 1분봉 → analysis/build_backtest_input.py → results/backtest_input_daily.csv.
+      week02 extract 는 한국투자증권 API 최근월물 1분봉(팀 제공)을 썼다. 둘 다 모의계좌 체결이 아니다.
     - 전일 종가 = 전 거래일 15:45 봉(종가 단일가) 종가. 판단 가격·진입가 = strategy.json 의 판단·진입 시각이 든 봉의 종가·시가.
-      week02 는 15:19 종가·15:20 시가, 2026-11-11 부터 15:18 종가·15:19 시가(NH 입력표 data/ext/nh_kq150_1m/daily_input.csv 필요).
+      week02 는 15:19 종가·15:20 시가, 2026-11-11 부터 15:18 종가·15:19 시가(p1518·o1519 칸이 있는 입력표 필요).
     - 청산가 = 15:45 봉 종가(종가 단일가) [기본] 또는 15:25/15:30/15:34 봉 종가.
     - 비용 = 왕복 `cost_pt` = 0.5pt (모의 수수료 실측 약 0.25pt + 슬리피지 약 0.25pt 가정, 2026-10-28 스모크). 팀 원래 기록은 0.2pt.
-    - 재난 손절: 15:20~청산 봉까지 연속매매 1분봉 고저가 손절선에 닿으면 손절선 가격에 체결(낙관적 가정).
+    - 재난 손절: 진입 봉~청산 봉까지 연속매매 1분봉 고저가 손절선에 닿으면 손절선 가격에 체결(낙관적 가정).
       봉 안의 가격 경로는 알 수 없어 같은 봉에서 손절과 청산이 겹쳐도 손절을 먼저로 본다.
-    - 제외: 첫날(전일 종가 없음), 만기일(최근월물이 15:20 에 끝남), 월물 교체 직후 첫날(전일 종가가 다른 월물).
+    - 제외: 첫날(전일 종가 없음), 만기일(최근월물이 15:20 에 끝남), 월물 교체 직후 첫날(전일 종가가 다른 월물),
+      장 시간이 다른 날(수능일, 15:45 봉이 종가가 아님)과 그 다음 날.
     - 하루 최대 1회, 1계약.
 """
 from __future__ import annotations
@@ -31,6 +33,10 @@ from typing import Any, Iterable
 
 import strategy_core as core
 from strategy_core import StrategyConfig
+
+for _stream in (sys.stdout, sys.stderr):      # Windows 콘솔·파일로 돌려도 한글이 깨지지 않게
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8")
 
 TEAM_COST_PT = Decimal("0.2")     # 팀 원래 기록이 쓴 왕복 비용(대조용 고정값)
 KST_NOTE = "시각은 모두 한국시간(KST)"
@@ -181,8 +187,8 @@ def run_backtest(rows: list[dict[str, str]], cfg: StrategyConfig, *, input_path:
     decision, entry_bar = bars_of(cfg)
     need = [f"p{decision}", f"o{entry_bar}", window_key("hi", entry_bar, "1534")]
     if rows and any(k not in rows[0] for k in need):
-        raise ValueError(f"입력표에 {need} 칸이 없습니다. `python -m kq150.history build` 로 만든 NH 입력표"
-                         f"(data/ext/nh_kq150_1m/daily_input.csv)를 쓰세요.")
+        raise ValueError(f"입력표에 {need} 칸이 없습니다. `python analysis/build_backtest_input.py` 로 만든 입력표"
+                         f"(results/backtest_input_daily.csv)를 쓰세요.")
     main_kw = dict(threshold=cfg.threshold_pct, cost=cfg.cost_pt, exit_bar=exit_bar, stop_pt=cfg.stop_pt,
                    decision=decision, entry_bar=entry_bar)
     main = run_rule(rows, **main_kw)
@@ -190,12 +196,12 @@ def run_backtest(rows: list[dict[str, str]], cfg: StrategyConfig, *, input_path:
         "label": "[백테스트]",
         "strategy": {"name": cfg.name, "version": cfg.version, "sym": cfg.sym, "contract": cfg.contract},
         "assumptions": {
-            "data": "한국투자증권 API 코스닥150 선물 최근월물 1분봉(팀 제공). NH 모의 서버 시세가 아니다.",
+            "data": "NH 차트 API 코스닥150 연결선물 1분봉(analysis/build_backtest_input.py). 모의계좌 체결이 아니다.",
             "definitions": {"prev_close": "전 거래일 15:45 봉 종가", "decision_price": f"{decision} 봉 종가", "entry": f"{entry_bar} 봉 시가", "exit": "exit_mode=continuous 면 15:34 봉 종가(실행은 15:34:30 시장가), auction 이면 15:45 봉 종가"},
             "threshold_pct": str(cfg.threshold_pct), "cost_pt_roundtrip": str(cfg.cost_pt), "stop_pt": str(cfg.stop_pt),
             "stop_model": f"{entry_bar}~1534 연속매매 1분봉 고저가 손절선에 닿으면 손절선 가격에 체결(낙관적). 같은 봉 안의 경로는 모르므로 손절 우선.",
             "stop_slip_pt_main": "0", "qty": cfg.qty, "multiplier": str(mult),
-            "exclusions": "첫날, 만기일, 월물 교체 직후 첫날, 필요한 봉이 없는 날",
+            "exclusions": "첫날, 만기일, 월물 교체 직후 첫날, 수능일과 그 다음 날, 필요한 봉이 없는 날",
             "train_end": train_end, "note": "임계값(3%)·손절폭은 같은 자료를 본 뒤 정한 값이라 선택 편향이 있다. 학습/검증 구분은 팀 기록의 기준일을 따랐다.",
             "kst": KST_NOTE,
         },
@@ -270,12 +276,12 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     ex = sub.add_parser("extract", help="1분봉 폴더 → 일별 입력표")
     ex.add_argument("--raw", type=Path, required=True)
-    ex.add_argument("--out", type=Path, default=Path("results/backtest_input_daily.csv"))
+    ex.add_argument("--out", type=Path, default=Path("results/backtest_input_week02.csv"))  # 입력표(run 기본값)를 덮어쓰지 않게
     rn = sub.add_parser("run", help="일별 입력표 → 결과 JSON")
     rn.add_argument("--input", type=Path, default=Path("results/backtest_input_daily.csv"))
     rn.add_argument("--strategy", type=Path, default=Path("strategy.json"))
     rn.add_argument("--out", type=Path, default=Path("results/backtest_result.json"))
-    rn.add_argument("--trades", type=Path, default=Path("results/backtest_trades.csv"))
+    rn.add_argument("--trades", type=Path, default=Path("results/backtest_run_trades.csv"))   # results/backtest_trades.csv 는 발표 근거
     rn.add_argument("--journal", type=Path, default=None)
     rn.add_argument("--run-id", default=None)
     rn.add_argument("--team-ref", type=Path, default=None, help="팀원 매매 기록 CSV(있으면 손절 없는 규칙과 견줌)")

@@ -1,10 +1,10 @@
 """장중 틱·호가 기록기 — NH 웹소켓 KA(체결)·KB(호가)를 받아 그대로 저장한다. 주문은 내지 않는다.
 
-  python kq150/live/recorder.py                 # 오늘 근월물만 15:50 까지 (다음 월물은 2026-11-08부터 안 받음)
-  python kq150/live/recorder.py --until 15:50 --kospi200
+  python recorder.py                 # week08 폴더에서. 오늘 근월물만 15:50 까지 (다음 월물은 2026-11-08부터 안 받음)
+  python recorder.py --until 15:50 --kospi200
 설정: 환경변수 NHFUTURES_CONFIG (키 파일 경로). 키 값은 출력하지 않는다.
 
-저장: data/ticks/YYYYMMDD/<종목코드>.jsonl → 끝나면 .jsonl.gz
+저장: 이 폴더 data/ticks/YYYYMMDD/<종목코드>.jsonl → 끝나면 .jsonl.gz
   한 줄 = 받은 메시지 하나 {"t": 받은 시각(KST, ms), "api": "KA"|"KB"|..., "sym": 코드, ...본문 그대로}
 쓰임: 15:20 진입·15:34:30 청산의 실제 호가·체결로 슬리피지 추정, KIS 1분봉과 대조, 다른 장중 전략 연구.
 
@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = HERE          # 제출본: 한 폴더. 기본 저장 위치 = 이 폴더 data/ticks
 sys.path.insert(0, str(HERE))
 
 from nhapi.timeutil import now_kst  # noqa: E402

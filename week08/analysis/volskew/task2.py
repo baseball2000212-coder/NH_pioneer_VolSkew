@@ -1,4 +1,4 @@
-﻿"""과제 2: 최적 계약 수. 입력은 out2/impact_measured.csv (task2_impact.py 가 만든 호가창 충격) 와 1분봉 백테스트 재현.
+﻿"""과제 2: 최적 계약 수. 입력은 results/volskew/out2/impact_measured.csv (task2_impact.py 가 만든 호가창 충격) 와 1분봉 백테스트 재현.
 
 순서: 충격 함수 피팅(3가지 꼴) → n 별 거래당 이익 → 최적 n·손익분기 n → 나눠 내기 → 위험 상한(Kelly·낙폭·증거금) → 두 전략 합산.
 시험한 것의 개수는 summary 맨 아래 "시험 횟수"에 적는다.
@@ -14,7 +14,8 @@ from scipy.optimize import curve_fit
 
 from common import FEE, HERE, TICK, daily_table, load_bars, setup_font, strategy_trades, tstat
 
-OUT = HERE / "out2"
+OUT = HERE.parents[1] / "results" / "volskew" / "out2"   # week08/results/volskew/out2
+OUT.mkdir(parents=True, exist_ok=True)
 LOG = io.StringIO()
 W = 1e8                # 모의계좌 1억 원 (가이드 기준)
 PT_WON = 1e4           # 1pt = 계약당 1만 원

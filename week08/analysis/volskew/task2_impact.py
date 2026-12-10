@@ -12,7 +12,8 @@ import pandas as pd
 
 from common import D2, HERE, TICK
 
-OUT = HERE / "out2"
+OUT = HERE.parents[1] / "results" / "volskew" / "out2"   # week08/results/volskew/out2
+OUT.mkdir(parents=True, exist_ok=True)
 NS = [1, 2, 3, 5, 8, 10, 15, 20, 30, 40, 50, 75, 100]
 TIMES = {"1430": 14 * 3600 + 30 * 60, "1500": 15 * 3600, "1519": 15 * 3600 + 19 * 60}
 

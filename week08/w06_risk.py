@@ -17,6 +17,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+# a20_risk 모듈은 제출본에 없다. 이 파일은 2026-11-26 부터 쓰지 않아 ar=None(진입 안 함)으로 둔다.
 try:
     import a20_risk as ar   # research/desks/kq150/risk_w06 (run_w06 가 경로를 넣는다)
 except Exception:  # noqa: BLE001

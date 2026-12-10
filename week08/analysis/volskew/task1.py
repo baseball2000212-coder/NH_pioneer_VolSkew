@@ -1,4 +1,4 @@
-"""과제 1: 14:30 전략 근거 보충. 결과는 out1/ 에 표(csv)·그림(png)·요약(txt)로 남긴다.
+"""과제 1: 14:30 전략 근거 보충. 결과는 results/volskew/out1/ 에 표(csv)·그림(png)·요약(txt)로 남긴다.
 
 1) 큰 날 vs 보통 날 15분 칸별 방향 수익 (1분봉 5년)
 2) 리밸런싱 물량 |R| 구간별 14:30→15:00 수익, 거래량 (ETF 5년)
@@ -16,7 +16,8 @@ import pandas as pd
 
 from common import D1, HERE, FEE, daily_table, load_bars, setup_font, strategy_trades, summarize, tstat
 
-OUT = HERE / "out1"
+OUT = HERE.parents[1] / "results" / "volskew" / "out1"   # week08/results/volskew/out1
+OUT.mkdir(parents=True, exist_ok=True)
 LOG = io.StringIO()
 
 

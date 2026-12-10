@@ -211,7 +211,7 @@ class Big1430(op.Probe):
             n_q += 1
             try:
                 bid, ask, last = (Decimal(q[k]) for k in ("bid", "ask", "last"))
-                ok = op.b14_quote_ok(bid, ask, last)
+                ok = op.quote_ok(bid, ask, last)
             except Exception:  # noqa: BLE001 — 조회 실패·빈 값
                 ok = False
             if not ok:
@@ -280,38 +280,11 @@ class Big1430(op.Probe):
             r["exit_slip_ticks"] = op.adverse_ticks(-side, xf, o15)
 
 
-def backfill(start: str = "20261002") -> None:
-    """1분봉으로 start ~ 어제 줄 채우기 (source=backfill_1m). regime1430.py 와 같은 정의."""
-    import pandas as pd
-    sys.path.insert(0, str(HERE))
-    from regime1430 import panel
-    p = panel()
-    p = p[p.day >= start]
-    path = HERE / "runs.csv"
-    old = list(csv.DictReader(path.open(encoding="utf-8", newline=""))) if path.exists() else []
-    keep = [r for r in old if r.get("source") != "backfill_1m"]
-    new = []
-    for _, x in p.iterrows():
-        side, r29 = decide(Decimal(str(x.pc)), Decimal(str(x.c1429)))
-        row = dict(day=x.day, source="backfill_1m", prev_close=x.pc, c1429=x.c1429, o1430=x.o1430, o1500=x.o1500,
-                   r29_bar_pct=round(float(r29), 3), bt_side=side, outcome="trade" if side else "skip:below_3pct")
-        if side:
-            row["pnl_bt_pt"] = round(float(op.net_pt(side, Decimal(str(x.o1430)), Decimal(str(x.o1500)))), 2)
-        new.append({k: str(v) for k, v in row.items()})
-    op.write_csv(path, sorted(keep + new, key=lambda r: (r["day"], r.get("source", ""))))
-    t = [float(r["pnl_bt_pt"]) for r in new if r.get("pnl_bt_pt")]
-    print(f"채움 {len(new)}일, 매매 {len(t)}번, 합 {sum(t):+.1f}pt")
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="14:30 큰 날 매매 모의계좌")
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("--confirm-orders", action="store_true")
-    ap.add_argument("--backfill", metavar="YYYYMMDD", help="1분봉으로 그날부터 어제까지 runs.csv 채우기(주문 없음)")
     args = ap.parse_args(argv)
-    if args.backfill:
-        backfill(args.backfill)
-        return 0
     if not args.dry and not args.confirm_orders:
         print("모의계좌 주문을 내려면 --confirm-orders, 확인만 하려면 --dry", file=sys.stderr)
         return 2

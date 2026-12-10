@@ -6,6 +6,12 @@ week07 참고코드(yearly.py)와 같은 정의:
   - 14:30 전략: |r29| ≥ 3% → r29 방향, 진입 14:30 봉 open, 청산 15:00 봉 open
   - 15:19 전략: 0 < |r18| < 3% → r18 방향, 진입 15:19 봉 open, 청산 15:45 봉 close
   - 비용 = 0.0098% × (진입 + 청산) + 0.1pt, 손절 10pt 는 손절선 − 0.1pt 에 체결
+
+입력 자료(용량 때문에 저장소에는 없다. 이 폴더 아래에 둔다):
+  - analysis/volskew/task1_data/data/ : kq150_1m_2022_2026.csv.gz(NH 1분봉), etf/kodex233740_rebal_daily.csv,
+    backtest/tick_days.csv, ticks/YYYYMMDD_trades.csv.gz
+  - analysis/volskew/task2_data/data/ : ticks/YYYYMMDD_book5.csv.gz, impact_w06/book_1519.csv·impact_perm_sqrt.csv
+결과: week08/results/volskew/out1, out2
 """
 from __future__ import annotations
 
