@@ -1,0 +1,8 @@
+httpx==0.28.1
+websockets==17.3
+pyyaml==6.0.3
+pytest==9.1.1
+matplotlib==3.11.2   # 차트(analysis/)에만 필요
+pandas==3.1.0        # 분석(analysis/)에만 필요
+numpy==2.5.4         # 분석(analysis/volskew)에만 필요
+scipy==1.18.1        # 충격 함수 피팅(analysis/volskew/task2.py)에만 필요
